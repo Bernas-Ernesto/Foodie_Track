@@ -23,3 +23,4 @@
 .theme-dark .avatar-picker{background:#20384c;color:#91c9ee}
 :root[data-theme='dark'] .auth-page,:root[data-theme='dark'] .loader,.theme-dark .loader{background:radial-gradient(ellipse at 48% 0%,#1c2b3b 0,#111c2a 58%,#0d1723 100%);color:#e4edf7}:root[data-theme='dark'] .auth-card{background:#172536;border-color:#2a3b4e;color:#e4edf7}:root[data-theme='dark'] .auth-card>p,:root[data-theme='dark'] .auth-card code{color:#94a5b7}:root[data-theme='dark'] .auth-card code{background:#203247}.theme-dark .loader-track{background:#2a3b4e}
 :root[data-theme='dark'] .auth-panel .auth-card{background:#172536;border-color:#2a3b4e;box-shadow:0 18px 55px #07111c30}
+@media(max-width:1100px), (hover:none) and (pointer:coarse) and (max-width:1400px){:root[data-theme='dark'] .auth-page:not(.auth-setup) .auth-panel{background:transparent}}
