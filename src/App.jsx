@@ -62,24 +62,31 @@ function App() {
     let active = true
     setDataReady(false)
     const loadCloudState = async () => {
-      try {
-        const { data: row, error } = await supabase.from('foodietrack_state').select('data').eq('user_id', userId).maybeSingle()
-        if (error) throw error
-        let state = row?.data
-        if (!state) {
-          const owner = localStorage.getItem('foodietrack-v1-user')
-          state = !owner || owner === userId ? loadLocalState() : { products: [], orders: [], shift: null, nextNumber: 1 }
-          const { error: saveError } = await supabase.from('foodietrack_state').upsert({ user_id: userId, data: state, updated_at: new Date().toISOString() })
-          if (saveError) throw saveError
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const { data: row, error } = await supabase.from('foodietrack_state').select('data').eq('user_id', userId).maybeSingle().abortSignal(AbortSignal.timeout(15000))
+          if (error) throw error
+          let state = row?.data
+          if (!state) {
+            const owner = localStorage.getItem('foodietrack-v1-user')
+            state = !owner || owner === userId ? loadLocalState() : { products: [], orders: [], shift: null, nextNumber: 1 }
+            const { error: saveError } = await supabase.from('foodietrack_state').upsert({ user_id: userId, data: state, updated_at: new Date().toISOString() }).abortSignal(AbortSignal.timeout(15000))
+            if (saveError) throw saveError
+          }
+          if (!active) return
+          setProducts(Array.isArray(state.products) ? state.products : [])
+          setOrders(Array.isArray(state.orders) ? state.orders : [])
+          setShift(state.shift?.startAt ? { ...state.shift, open: Boolean(state.shift.open && !state.shift.closedAt && Date.now() < state.shift.startAt + SHIFT_DURATION) } : null)
+          setNextNumber(Number.isInteger(state.nextNumber) && state.nextNumber >= 1 && state.nextNumber <= 30 ? state.nextNumber : 1)
+          localStorage.setItem('foodietrack-v1-user', userId)
+          setDatabaseError(''); setDataReady(true)
+          return
+        } catch (error) {
+          if (!active) return
+          if (attempt === 2) setDatabaseError(error.message || 'Could not load your Supabase data.')
+          else await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)))
         }
-        if (!active) return
-        setProducts(Array.isArray(state.products) ? state.products : [])
-        setOrders(Array.isArray(state.orders) ? state.orders : [])
-        setShift(state.shift?.startAt ? { ...state.shift, open: Boolean(state.shift.open && !state.shift.closedAt && Date.now() < state.shift.startAt + SHIFT_DURATION) } : null)
-        setNextNumber(Number.isInteger(state.nextNumber) && state.nextNumber >= 1 && state.nextNumber <= 30 ? state.nextNumber : 1)
-        localStorage.setItem('foodietrack-v1-user', userId)
-        setDatabaseError(''); setDataReady(true)
-      } catch (error) { if (active) setDatabaseError(error.message || 'Could not load your Supabase data.') }
+      }
     }
     loadCloudState()
     return () => { active = false }
