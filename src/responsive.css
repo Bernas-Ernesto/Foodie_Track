@@ -1,0 +1,63 @@
+@media (max-width: 900px) {
+  .content-area { min-width: 0; padding-inline: clamp(16px, 3vw, 28px); }
+  .main-area { min-width: 0; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .order-row { grid-template-columns: 38px minmax(0, 1fr) auto auto; grid-template-areas: "ticket customer price status" "ticket buttons buttons buttons"; gap: 5px 8px; }
+  .order-ticket { grid-area: ticket; align-self: start; padding-top: 5px; }
+  .order-customer { grid-area: customer; min-width: 0; }
+  .order-items, .order-time { display: none; }
+  .order-price { grid-area: price; }
+  .order-row .status { grid-area: status; }
+  .order-buttons { grid-area: buttons; justify-content: flex-start; }
+  .compact-list .order-row { grid-template-columns: 38px minmax(0, 1fr) auto auto; grid-template-areas: "ticket customer price status" "ticket buttons buttons buttons"; }
+}
+
+@media (max-width: 700px) {
+  body { min-width: 0; overflow-x: hidden; }
+  .app-shell, .main-area { width: 100%; min-width: 0; }
+  .topbar { gap: 8px; padding-inline: 10px; }
+  .top-left { min-width: 0; flex: 1; }
+  .crumb { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .top-actions { display: flex; flex: none; gap: 7px; }
+  .shift-toggle { max-width: 132px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 6px 8px; font-size: 8px; }
+  .content-area { padding: 22px 14px 36px; }
+  .page-heading, .page-heading > div { min-width: 0; }
+  .page-heading h1 { font-size: clamp(20px, 6vw, 23px); }
+  .page-heading p { max-width: 100%; }
+  .panel, .stat-card { min-width: 0; }
+  .panel-head { gap: 8px; min-width: 0; }
+  .panel-head > div { min-width: 0; }
+  .pos-layout { grid-template-columns: minmax(0, 1fr); }
+  .live-receipt { order: 0; }
+  .pos-food-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pos-food-card { min-width: 0; padding: 10px; }
+  .pos-food-card > b { overflow-wrap: anywhere; }
+  .orders-page { padding: 14px 10px; }
+  .order-tools, .search-box { min-width: 0; width: 100%; }
+  .filter-tabs { max-width: 100%; overflow-x: auto; }
+  .filter-tabs button { flex: 0 0 auto; }
+  .order-row { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "ticket customer price" "ticket status buttons"; gap: 6px; padding: 10px 0; }
+  .order-ticket { grid-area: ticket; }
+  .order-customer { grid-area: customer; }
+  .order-price { grid-area: price; }
+  .order-row .status { grid-area: status; justify-self: start; }
+  .order-buttons { grid-area: buttons; justify-content: flex-end; min-width: 0; }
+  .compact-list .order-row { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "ticket customer price" "ticket status buttons"; }
+  .stock-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; }
+  .stock-name { min-width: 0; }
+  .stock-qty { grid-column: 2; justify-self: start; }
+  .stock-row .outline-small { grid-column: 3; grid-row: 2; }
+}
+
+@media (max-width: 380px) {
+  .content-area { padding-inline: 11px; }
+  .topbar { padding-inline: 8px; }
+  .shift-toggle { max-width: 116px; font-size: 7px; }
+  .shift-toggle i { flex: none; }
+  .panel { padding-inline: 12px; }
+  .orders-page { padding-inline: 8px; }
+  .order-row, .compact-list .order-row { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 5px; }
+  .order-buttons .icon-btn { width: 24px; }
+  .order-buttons .next-btn { padding-inline: 5px; }
+}
+
