@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { DaySalesModal, ShiftClosed, StartShiftModal } from './ShiftUI.jsx'
 import { AnalyticsView, SalesTrend } from './Analytics.jsx'
 import { Auth, SupabaseSetup } from './Auth.jsx'
+import { ProfileModal } from './ProfileModal.jsx'
 import { supabase } from './supabase.js'
 import systemLogo from '../System_Logo.png'
 
@@ -39,6 +40,7 @@ function App() {
   const [mobileNav, setMobileNav] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [receipt, setReceipt] = useState(null)
+  const [showProfile, setShowProfile] = useState(false)
   const [session, setSession] = useState(null)
   const [authReady, setAuthReady] = useState(!supabase)
   const [dataReady, setDataReady] = useState(false)
@@ -172,7 +174,7 @@ function App() {
       <div className="brand"><div className="brand-icon"><Utensils size={20}/></div><div><strong>FoodieTrack</strong><span>VERSION 1.0</span></div><button className="icon-btn sidebar-close" onClick={() => setMobileNav(false)}><X size={17}/></button></div>
       <p className="nav-caption">WORKSPACE</p>
       <nav>{nav.map(({ label, icon: Icon }) => <button key={label} disabled={!ready} onClick={() => { setPage(label); setMobileNav(false) }} className={`nav-item ${page === label ? 'nav-active' : ''}`}><Icon size={18}/><span>{label}</span>{label === 'Orders' && <i>{activeOrders.length}</i>}</button>)}</nav>
-    <div className="side-bottom"><div className="profile"><div className="profile-avatar"><img src={systemLogo} alt="Foodie Hub logo"/></div><div className="profile-account"><b>{session.user.email}</b><span>Account</span></div><button className="signout-btn" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16}/></button></div></div>
+    <div className="side-bottom"><div className="profile"><button className="profile-edit" onClick={() => setShowProfile(true)} aria-label="Edit profile"><div className="profile-avatar">{session.user.user_metadata?.avatar_url ? <img src={session.user.user_metadata.avatar_url} alt="Profile"/> : <img src={systemLogo} alt="Foodie Hub logo"/>}</div><div className="profile-account"><b>{session.user.user_metadata?.full_name || session.user.email}</b><span>{session.user.user_metadata?.role || session.user.email}</span></div></button><button className="signout-btn" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16}/></button></div></div>
     </aside>
     <main className="main-area">
     <header className="topbar"><div className="top-left"><button className="icon-btn sidebar-toggle" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb">FoodieTrack <span>/</span> <b>{page}</b></div></div><div className={`top-actions ${ready ? 'has-close-shift' : ''}`}>{ready && <button className="close-shift-btn" onClick={closeShift} aria-label="Close shift and tally today's sales"><CalendarDays size={15}/> Close shift</button>}<button className={`shift-toggle ${ready ? 'toggle-on' : ''}`} role="switch" aria-checked={ready} onClick={toggleShift}><i/>{ready ? 'Ready to serve' : shiftValid ? 'Resume shift' : 'Start today’s shift'}</button><button className="icon-btn notification" onClick={() => notify(lowStock.length ? `${lowStock.length} food items are low on stock` : 'No low-stock items')} aria-label="Notifications"><Bell size={18}/>{lowStock.length > 0 && <i/>}</button><motion-theme-toggle className="theme-toggle" permanent legend="Toggle dark mode"/><span className="date-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></header>
@@ -203,6 +205,7 @@ function App() {
     {showProduct && <ProductModal onClose={() => setShowProduct(false)} onSave={saveProduct}/>}
     {stockProduct && <StockModal product={stockProduct} onClose={() => setStockProduct(null)} onSave={value => updateStock(stockProduct.id, value)}/>}
     {receipt && <Receipt order={receipt} products={products} total={total} onClose={() => setReceipt(null)}/>}
+    {showProfile && <ProfileModal user={session.user} onClose={() => setShowProfile(false)} onSaved={user => setSession(current => current ? { ...current, user } : current)} />}
     <AnimatePresence>{toast && <motion.div key={toast} className="toast" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.16 }}><Check size={16}/>{toast}</motion.div>}</AnimatePresence>
   </div>
 }
