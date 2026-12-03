@@ -42,14 +42,26 @@ function App() {
   const [session, setSession] = useState(null)
   const [authReady, setAuthReady] = useState(!supabase)
   const [dataReady, setDataReady] = useState(false)
+  const [darkTheme, setDarkTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('motion-theme')
+      return saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    } catch { return false }
+  })
   const [databaseError, setDatabaseError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const syncQueue = useRef(Promise.resolve())
   const activeUserId = useRef(null)
   const shiftValid = Boolean(shift && !shift.closedAt && now < shift.startAt + SHIFT_DURATION)
   const ready = Boolean(shift?.open && shiftValid)
-  const darkTheme = !ready
   useEffect(() => { const timer = setTimeout(() => setLoading(false), 800); return () => clearTimeout(timer) }, [])
+  useEffect(() => {
+    const syncTheme = event => setDarkTheme(event.detail.colorScheme === 'dark')
+    document.addEventListener('colorschemechange', syncTheme)
+    const theme = document.documentElement.dataset.theme
+    if (theme) setDarkTheme(theme === 'dark')
+    return () => document.removeEventListener('colorschemechange', syncTheme)
+  }, [])
   useEffect(() => {
     if (!supabase) return
     let active = true
@@ -163,7 +175,7 @@ function App() {
     <div className="side-bottom"><div className="profile"><div className="profile-avatar"><img src={systemLogo} alt="Foodie Hub logo"/></div><div className="profile-account"><b>{session.user.email}</b><span>Account</span></div><button className="signout-btn" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16}/></button></div></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="icon-btn sidebar-toggle" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb">FoodieTrack <span>/</span> <b>{page}</b></div></div><div className={`top-actions ${ready ? 'has-close-shift' : ''}`}>{ready && <button className="close-shift-btn" onClick={closeShift} aria-label="Close shift and tally today's sales"><CalendarDays size={15}/> Close shift</button>}<button className={`shift-toggle ${ready ? 'toggle-on' : ''}`} role="switch" aria-checked={ready} onClick={toggleShift}><i/>{ready ? 'Ready to serve' : shiftValid ? 'Resume shift' : 'Start today’s shift'}</button><button className="icon-btn notification" onClick={() => notify(lowStock.length ? `${lowStock.length} food items are low on stock` : 'No low-stock items')} aria-label="Notifications"><Bell size={18}/>{lowStock.length > 0 && <i/>}</button><span className="date-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></header>
+    <header className="topbar"><div className="top-left"><button className="icon-btn sidebar-toggle" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb">FoodieTrack <span>/</span> <b>{page}</b></div></div><div className={`top-actions ${ready ? 'has-close-shift' : ''}`}>{ready && <button className="close-shift-btn" onClick={closeShift} aria-label="Close shift and tally today's sales"><CalendarDays size={15}/> Close shift</button>}<button className={`shift-toggle ${ready ? 'toggle-on' : ''}`} role="switch" aria-checked={ready} onClick={toggleShift}><i/>{ready ? 'Ready to serve' : shiftValid ? 'Resume shift' : 'Start today’s shift'}</button><button className="icon-btn notification" onClick={() => notify(lowStock.length ? `${lowStock.length} food items are low on stock` : 'No low-stock items')} aria-label="Notifications"><Bell size={18}/>{lowStock.length > 0 && <i/>}</button><motion-theme-toggle className="theme-toggle" permanent legend="Toggle dark mode"/><span className="date-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></header>
       {databaseError && <div className="database-error" role="alert">Cloud database sync failed: {databaseError}</div>}
       <motion.div key={`${page}-${ready}`} className="content-area" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
         {!ready ? <ShiftClosed shift={shift} shiftValid={shiftValid} orders={orders} total={total} month={calendarMonth} setMonth={setCalendarMonth} onSelectDay={setSelectedDay}/> : <>
