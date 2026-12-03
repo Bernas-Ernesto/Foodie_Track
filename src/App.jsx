@@ -45,6 +45,7 @@ function App() {
   const [databaseError, setDatabaseError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const syncQueue = useRef(Promise.resolve())
+  const activeUserId = useRef(null)
   const shiftValid = Boolean(shift && !shift.closedAt && now < shift.startAt + SHIFT_DURATION)
   const ready = Boolean(shift?.open && shiftValid)
   const darkTheme = !ready
@@ -52,8 +53,17 @@ function App() {
   useEffect(() => {
     if (!supabase) return
     let active = true
-    supabase.auth.getSession().then(({ data, error }) => { if (active) { setSession(data.session); setAuthReady(true); if (error) setDatabaseError(error.message) } })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => { setSession(nextSession); setDataReady(false); setDatabaseError('') })
+    const updateSession = nextSession => {
+      const nextUserId = nextSession?.user?.id || null
+      if (activeUserId.current !== nextUserId) {
+        activeUserId.current = nextUserId
+        setDataReady(false)
+        setDatabaseError('')
+      }
+      setSession(nextSession)
+    }
+    supabase.auth.getSession().then(({ data, error }) => { if (active) { updateSession(data.session); setAuthReady(true); if (error) setDatabaseError(error.message) } })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => updateSession(nextSession))
     return () => { active = false; subscription.unsubscribe() }
   }, [])
   useEffect(() => {
