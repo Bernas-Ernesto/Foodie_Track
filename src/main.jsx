@@ -10,6 +10,7 @@ import './pos.css'
 import './theme.css'
 import './branding.css'
 import './responsive.css'
+import './dark-mode.css'
 
 const motionStyles = document.createElement('style')
 motionStyles.textContent = preloadCSS
