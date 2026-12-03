@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Activity, AlertTriangle, ArrowUpRight, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Download, ImagePlus, LayoutDashboard, Menu, MoreHorizontal, Package, PanelLeftClose, PanelLeftOpen, Plus, Search, ShoppingBag, Utensils, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Activity, AlertTriangle, ArrowUpRight, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Download, ImagePlus, LayoutDashboard, LogOut, Menu, MoreHorizontal, Package, PanelLeftClose, PanelLeftOpen, Plus, Search, ShoppingBag, Utensils, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { DaySalesModal, ShiftClosed, StartShiftModal } from './ShiftUI.jsx'
 import { AnalyticsView, SalesTrend } from './Analytics.jsx'
+import { Auth, SupabaseSetup } from './Auth.jsx'
+import { supabase } from './supabase.js'
 import systemLogo from '../System_Logo.png'
 
 const money = value => `\u20B1${Number(value || 0).toFixed(2)}`
@@ -11,6 +13,7 @@ const loadOrders = () => { const saved = load('foodietrack-v1-orders'); return s
 const loadNextNumber = () => { const value = Number(localStorage.getItem('foodietrack-v1-next-number')); if (Number.isInteger(value) && value >= 1 && value <= 30) return value; const saved = load('foodietrack-v1-orders'); return saved.length ? ((saved[0].number || saved.length) % 30) + 1 : 1 }
 const SHIFT_DURATION = 10 * 60 * 60 * 1000
 const loadShift = () => { try { const shift = JSON.parse(localStorage.getItem('foodietrack-v1-shift')); if (shift?.startAt) return { ...shift, open: Boolean(shift.open && Date.now() < shift.startAt + SHIFT_DURATION) } } catch {} return localStorage.getItem('foodietrack-v1-ready') === 'true' ? { id: 'legacy', startAt: Date.now(), openingCash: 0, open: true } : null }
+const loadLocalState = () => ({ products: load('foodietrack-v1-products'), orders: loadOrders(), shift: loadShift(), nextNumber: loadNextNumber() })
 const dateKey = value => { const date = new Date(value); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 const nav = [{ label: 'Overview', icon: LayoutDashboard }, { label: 'Orders', icon: ShoppingBag }, { label: 'Menu & stock', icon: Package }, { label: 'Analytics', icon: Activity }, { label: 'Shift', icon: Clock3 }]
 function App() {
@@ -36,13 +39,66 @@ function App() {
   const [mobileNav, setMobileNav] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [receipt, setReceipt] = useState(null)
-  const shiftValid = Boolean(shift && now < shift.startAt + SHIFT_DURATION)
+  const [session, setSession] = useState(null)
+  const [authReady, setAuthReady] = useState(!supabase)
+  const [dataReady, setDataReady] = useState(false)
+  const [databaseError, setDatabaseError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const syncQueue = useRef(Promise.resolve())
+  const shiftValid = Boolean(shift && !shift.closedAt && now < shift.startAt + SHIFT_DURATION)
   const ready = Boolean(shift?.open && shiftValid)
   const darkTheme = !ready
   useEffect(() => { const timer = setTimeout(() => setLoading(false), 800); return () => clearTimeout(timer) }, [])
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    supabase.auth.getSession().then(({ data, error }) => { if (active) { setSession(data.session); setAuthReady(true); if (error) setDatabaseError(error.message) } })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => { setSession(nextSession); setDataReady(false); setDatabaseError('') })
+    return () => { active = false; subscription.unsubscribe() }
+  }, [])
+  useEffect(() => {
+    const userId = session?.user?.id
+    if (!supabase || !userId) return
+    let active = true
+    setDataReady(false)
+    const loadCloudState = async () => {
+      try {
+        const { data: row, error } = await supabase.from('foodietrack_state').select('data').eq('user_id', userId).maybeSingle()
+        if (error) throw error
+        let state = row?.data
+        if (!state) {
+          const owner = localStorage.getItem('foodietrack-v1-user')
+          state = !owner || owner === userId ? loadLocalState() : { products: [], orders: [], shift: null, nextNumber: 1 }
+          const { error: saveError } = await supabase.from('foodietrack_state').upsert({ user_id: userId, data: state, updated_at: new Date().toISOString() })
+          if (saveError) throw saveError
+        }
+        if (!active) return
+        setProducts(Array.isArray(state.products) ? state.products : [])
+        setOrders(Array.isArray(state.orders) ? state.orders : [])
+        setShift(state.shift?.startAt ? { ...state.shift, open: Boolean(state.shift.open && !state.shift.closedAt && Date.now() < state.shift.startAt + SHIFT_DURATION) } : null)
+        setNextNumber(Number.isInteger(state.nextNumber) && state.nextNumber >= 1 && state.nextNumber <= 30 ? state.nextNumber : 1)
+        localStorage.setItem('foodietrack-v1-user', userId)
+        setDatabaseError(''); setDataReady(true)
+      } catch (error) { if (active) setDatabaseError(error.message || 'Could not load your Supabase data.') }
+    }
+    loadCloudState()
+    return () => { active = false }
+  }, [session?.user?.id, loadAttempt])
   useEffect(() => { if (!shift?.startAt) return; const remaining = shift.startAt + SHIFT_DURATION - Date.now(); if (remaining <= 0) { setNow(Date.now()); return } const timer = setTimeout(() => setNow(Date.now()), remaining); return () => clearTimeout(timer) }, [shift?.startAt])
   // shortcut: menu images are stored in browser storage; move them to file storage if the menu exceeds browser quota.
-  useEffect(() => { localStorage.setItem('foodietrack-v1-products', JSON.stringify(products)); localStorage.setItem('foodietrack-v1-orders', JSON.stringify(orders)); localStorage.setItem('foodietrack-v1-ready', String(ready)); localStorage.setItem('foodietrack-v1-shift', JSON.stringify(shift)); localStorage.setItem('foodietrack-v1-next-number', String(nextNumber)); localStorage.removeItem('bluebird-products'); localStorage.removeItem('bluebird-orders') }, [products, orders, ready, shift, nextNumber])
+  useEffect(() => {
+    if (!dataReady || !session?.user?.id || !supabase) return
+    const state = { products, orders, shift, nextNumber }
+    const timer = setTimeout(() => {
+      syncQueue.current = syncQueue.current.catch(() => {}).then(async () => {
+        const { error } = await supabase.from('foodietrack_state').upsert({ user_id: session.user.id, data: state, updated_at: new Date().toISOString() })
+        if (error) setDatabaseError(`Database save failed: ${error.message}`)
+        else setDatabaseError('')
+      }).catch(error => setDatabaseError(`Database save failed: ${error.message || 'Network error'}`))
+    }, 300)
+    localStorage.setItem('foodietrack-v1-products', JSON.stringify(products)); localStorage.setItem('foodietrack-v1-orders', JSON.stringify(orders)); localStorage.setItem('foodietrack-v1-ready', String(ready)); localStorage.setItem('foodietrack-v1-shift', JSON.stringify(shift)); localStorage.setItem('foodietrack-v1-next-number', String(nextNumber)); localStorage.setItem('foodietrack-v1-user', session.user.id); localStorage.removeItem('bluebird-products'); localStorage.removeItem('bluebird-orders')
+    return () => clearTimeout(timer)
+  }, [products, orders, ready, shift, nextNumber, dataReady, session?.user?.id])
   useEffect(() => { if (toast) { const timer = setTimeout(() => setToast(''), 2600); return () => clearTimeout(timer) } }, [toast])
   const priceOf = line => line.unitPrice ?? (products.find(product => product.id === line.id)?.price || 0)
   const total = order => order.items.reduce((sum, line) => sum + priceOf(line) * line.qty, 0)
@@ -70,10 +126,16 @@ function App() {
   }
   const editOrder = order => { if (!canManageOrder(order)) return; setEditing(order); setCart(order.items); setOrderType(order.channel); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const toggleShift = () => { if (ready) setShift(current => ({ ...current, open: false })); else if (shiftValid) setShift(current => ({ ...current, open: true })); else { setOpeningCash(''); setShowStartShift(true) } }
+  const signOut = () => supabase?.auth.signOut()
+  const closeShift = () => { if (!ready) return; setShift(current => ({ ...current, open: false, closedAt: Date.now() })); setSelectedDay(new Date()) }
   const startShift = event => { event.preventDefault(); const amount = Number(openingCash); if (!Number.isFinite(amount) || amount < 0) return; const startAt = Date.now(); setShift({ id: String(startAt), startAt, openingCash: amount, open: true }); setEditing(null); setCart([]); setOrderType('Dine in'); setShowStartShift(false) }
   const saveProduct = product => { setProducts(current => [...current, { ...product, id: Date.now() }]); setShowProduct(false); notify('Food added to your menu') }
   const updateStock = (id, value) => { setProducts(current => current.map(product => product.id === id ? { ...product, stock: value } : product)); setStockProduct(null); notify(value == null ? 'Stock tracking turned off' : 'Stock updated') }
   if (loading) return <div className="loader"><div className="loader-mark"><img src={systemLogo} alt="Foodie Hub"/></div><b>FoodieTrack V.1</b><span>Your food ordering system</span><div className="loader-track"><i /></div></div>
+  if (!supabase) return <SupabaseSetup/>
+  if (!authReady) return <div className="loader"><b>Connecting to Supabase…</b></div>
+  if (!session) return <Auth supabase={supabase}/>
+  if (!dataReady) return <div className="loader"><b>{databaseError ? 'Could not load cloud data' : 'Loading your cloud data…'}</b>{databaseError && <><span>{databaseError}</span><button className="primary-btn" onClick={() => { setDatabaseError(''); setLoadAttempt(value => value + 1) }}>Retry</button><button className="auth-switch" onClick={signOut}>Sign out</button></>}</div>
 
   return <div className={`app-shell ${ready ? 'shift-open' : 'shift-closed'} ${darkTheme ? 'theme-dark' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
     {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
@@ -81,10 +143,11 @@ function App() {
       <div className="brand"><div className="brand-icon"><Utensils size={20}/></div><div><strong>FoodieTrack</strong><span>VERSION 1.0</span></div><button className="icon-btn sidebar-close" onClick={() => setMobileNav(false)}><X size={17}/></button></div>
       <p className="nav-caption">WORKSPACE</p>
       <nav>{nav.map(({ label, icon: Icon }) => <button key={label} disabled={!ready} onClick={() => { setPage(label); setMobileNav(false) }} className={`nav-item ${page === label ? 'nav-active' : ''}`}><Icon size={18}/><span>{label}</span>{label === 'Orders' && <i>{activeOrders.length}</i>}</button>)}</nav>
-      <div className="side-bottom"><div className="profile"><div className="profile-avatar"><img src={systemLogo} alt="Foodie Hub logo"/></div><div><b>User</b><span>Account</span></div><MoreHorizontal size={18}/></div></div>
+    <div className="side-bottom"><div className="profile"><div className="profile-avatar"><img src={systemLogo} alt="Foodie Hub logo"/></div><div className="profile-account"><b>{session.user.email}</b><span>Account</span></div><button className="signout-btn" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16}/></button></div></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="icon-btn sidebar-toggle" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb">FoodieTrack <span>/</span> <b>{page}</b></div></div><div className="top-actions"><button className={`shift-toggle ${ready ? 'toggle-on' : ''}`} role="switch" aria-checked={ready} onClick={toggleShift}><i/>{ready ? 'Ready to serve' : shiftValid ? 'Resume shift' : 'Start today’s shift'}</button><button className="icon-btn notification" onClick={() => notify(lowStock.length ? `${lowStock.length} food items are low on stock` : 'No low-stock items')} aria-label="Notifications"><Bell size={18}/>{lowStock.length > 0 && <i/>}</button><span className="date-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></header>
+      <header className="topbar"><div className="top-left"><button className="icon-btn sidebar-toggle" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb">FoodieTrack <span>/</span> <b>{page}</b></div></div><div className={`top-actions ${ready ? 'has-close-shift' : ''}`}>{ready && <button className="close-shift-btn" onClick={closeShift} aria-label="Close shift and tally today's sales"><CalendarDays size={15}/> Close shift</button>}<button className={`shift-toggle ${ready ? 'toggle-on' : ''}`} role="switch" aria-checked={ready} onClick={toggleShift}><i/>{ready ? 'Ready to serve' : shiftValid ? 'Resume shift' : 'Start today’s shift'}</button><button className="icon-btn notification" onClick={() => notify(lowStock.length ? `${lowStock.length} food items are low on stock` : 'No low-stock items')} aria-label="Notifications"><Bell size={18}/>{lowStock.length > 0 && <i/>}</button><span className="date-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></header>
+      {databaseError && <div className="database-error" role="alert">Cloud database sync failed: {databaseError}</div>}
       <motion.div key={`${page}-${ready}`} className="content-area" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
         {!ready ? <ShiftClosed shift={shift} shiftValid={shiftValid} orders={orders} total={total} month={calendarMonth} setMonth={setCalendarMonth} onSelectDay={setSelectedDay}/> : <>
         <div className="page-heading"><div><div className="eyebrow">FOODIETRACK V.1</div><h1>{page === 'Overview' ? 'Your food business.' : page === 'Orders' ? editing ? `Edit order ${editing.number}` : 'Take an order' : page === 'Menu & stock' ? 'Your food menu' : page === 'Analytics' ? 'Your business, in numbers.' : 'Your shift'}</h1><p>{page === 'Overview' ? 'Add menu items and orders to get started.' : page === 'Orders' ? 'Tap a food to add it. Your receipt updates as you go.' : page === 'Menu & stock' ? 'Add foods and track stock where you need it.' : page === 'Analytics' ? 'Figures are based on the orders you enter.' : 'A snapshot of your ordering activity.'}</p></div>{page === 'Orders' ? <button className="outline-btn" onClick={startOrder}><Plus size={15}/> Clear order</button> : <button className="primary-btn" onClick={startOrder}><Plus size={17}/> New order</button>}</div>
