@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { DaySalesModal, ShiftClosed, StartShiftModal } from './ShiftUI.jsx'
 import { AnalyticsView, SalesTrend } from './Analytics.jsx'
 import { Auth, SupabaseSetup } from './Auth.jsx'
+import FluxLines from './FluxLines.jsx'
 import { ProfileModal } from './ProfileModal.jsx'
 import { supabase } from './supabase.js'
 import systemLogo from '../System_Logo.png'
@@ -169,6 +170,7 @@ function App() {
   if (!dataReady) return <div className="loader"><b>{databaseError ? 'Could not load cloud data' : 'Loading your cloud data…'}</b>{databaseError && <><span>{databaseError}</span><button className="primary-btn" onClick={() => { setDatabaseError(''); setLoadAttempt(value => value + 1) }}>Retry</button><button className="auth-switch" onClick={signOut}>Sign out</button></>}</div>
 
   return <div className={`app-shell ${ready ? 'shift-open' : 'shift-closed'} ${darkTheme ? 'theme-dark' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+    <FluxLines className="flux-lines-backdrop" colors={darkTheme ? ['#56b9ec', '#a2e2ff', '#d8f5ff'] : ['#167eb3', '#58b3e0', '#b7e5f9']} glow={1.1} rimWidth={0.2} lineWidth={0.7} flowDirection="down" mouseInteraction clickSwirl speed={0.16} scale={0.9} turbulence={0.12} shimmer={1.2} mouseRadius={0.18} lightMode={!darkTheme} opacity={0.3} dpr={1} />
     {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
       <div className="brand"><div className="brand-icon"><Utensils size={20}/></div><div><strong>FoodieTrack</strong><span>VERSION 1.0</span></div><button className="icon-btn sidebar-close" onClick={() => setMobileNav(false)}><X size={17}/></button></div>
